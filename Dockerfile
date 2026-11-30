@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y \
     libgtk-3-0 \
     libasound2 \
     fonts-liberation \
+    tini \
   && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies
@@ -36,4 +37,9 @@ RUN bun x puppeteer browsers install chrome \
 USER bun
 VOLUME ["/app/public/screenshots"]
 EXPOSE 3000
+# Chrome's helpers (crashpad, zygote, renderers) outlive browser.close() and are
+# re-parented to PID 1. bun never reaps them, so as PID 1 it piled up 700+
+# zombie processes in production. tini reaps them; -g forwards SIGTERM
+# to the whole group, as `bun start` runs the server under `bun run`.
+ENTRYPOINT ["tini", "-g", "--"]
 CMD ["bun", "start"]
