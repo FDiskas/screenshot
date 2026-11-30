@@ -1,0 +1,15 @@
+.git
+.github
+.vscode
+.claude
+.agents
+.codebase-memory
+node_modules
+tests
+public/screenshots
+.env
+.env.*
+!.env.example
+**/*.log
+Dockerfile
+.dockerignore
