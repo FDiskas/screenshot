@@ -86,8 +86,16 @@ const statusSuffix = (status: number): string => {
   return status === SUCCESS_STATUS ? "" : `-s${status}`;
 };
 
-export const isExpired = (createdAt: Date): boolean => {
-  return Date.now() - createdAt.getTime() > CONFIG.cache.maxAgeMs;
+export const maxAgeFor = (status: number): number => {
+  return status === SUCCESS_STATUS
+    ? CONFIG.cache.maxAgeMs
+    : CONFIG.cache.failedMaxAgeMs;
+};
+
+export const isExpired = (
+  shot: Pick<ScreenshotMeta, "createdAt" | "status">,
+): boolean => {
+  return Date.now() - shot.createdAt.getTime() > maxAgeFor(shot.status);
 };
 
 const removeEmptyParents = (startDir: string) => {
@@ -176,7 +184,7 @@ export const cacheService = {
         rmSync(join(domainDir, filename), { force: true });
         continue;
       }
-      if (isExpired(meta.createdAt)) {
+      if (isExpired(meta)) {
         rmSync(join(domainDir, filename), { force: true });
         continue;
       }
@@ -248,7 +256,8 @@ export const cacheService = {
           const filePath = join(domainDir, filename);
           const parsed = parseScreenshotMeta(filename);
           const createdAt = parsed?.createdAt ?? statSync(filePath).mtime;
-          if (isExpired(createdAt)) {
+          const status = parsed?.status ?? SUCCESS_STATUS;
+          if (isExpired({ createdAt, status })) {
             rmSync(filePath, { force: true });
             deleted += 1;
           }

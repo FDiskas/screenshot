@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { reactRenderer } from "@hono/react-renderer";
 import { type Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
@@ -11,7 +12,7 @@ import { Layout } from "./components/layout";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { CONFIG } from "./config";
 import { dbService } from "./db";
-import { SUCCESS_STATUS } from "./lib/cache";
+import { parseScreenshotMeta, SUCCESS_STATUS } from "./lib/cache";
 import { hatchet } from "./lib/hatchet";
 import { getStatusPlaceholder } from "./lib/placeholder";
 import {
@@ -78,12 +79,16 @@ startWorkerLoop().catch((err) => {
 const app = new Hono();
 /** Last time we enqueued a Hatchet screenshot event per domain (debounce / duplicate suppression). */
 const recentTriggerByDomain = new Map<string, number>();
-const screenshotMaxAgeSeconds = Math.max(
-  0,
-  Math.floor(CONFIG.cache.maxAgeMs / 1000),
-);
-const screenshotCacheControl = `public, max-age=${screenshotMaxAgeSeconds}, immutable`;
+const toMaxAgeSeconds = (ms: number): number =>
+  Math.max(0, Math.floor(ms / 1000));
+const screenshotCacheControl = `public, max-age=${toMaxAgeSeconds(CONFIG.cache.maxAgeMs)}, immutable`;
+/** Not immutable: once it expires the client asks again and the server retries the capture. */
+const failedCaptureCacheControl = `public, max-age=${toMaxAgeSeconds(CONFIG.cache.failedMaxAgeMs)}`;
 const noStoreCacheControl = "no-store, no-cache, must-revalidate";
+const cacheControlFor = (status: number): string =>
+  status === SUCCESS_STATUS
+    ? screenshotCacheControl
+    : failedCaptureCacheControl;
 const HTTP_STATUS = {
   accepted: 202,
   badRequest: 400,
@@ -125,8 +130,10 @@ app.use(
   "/screenshots/*",
   serveStatic({
     root: "./public",
-    onFound: (_path, c) => {
-      c.header("Cache-Control", screenshotCacheControl);
+    onFound: (path, c) => {
+      const status =
+        parseScreenshotMeta(basename(path))?.status ?? SUCCESS_STATUS;
+      c.header("Cache-Control", cacheControlFor(status));
     },
   }),
 );
@@ -217,12 +224,13 @@ function toResponseStatus(status: number): StatusCode {
   return (isValid ? status : HTTP_STATUS.badGateway) as StatusCode;
 }
 
-function emptyStatusResponse(c: Context, status: number) {
+function emptyStatusResponse(c: Context, status: number, cacheControl: string) {
   return c.body(null, toResponseStatus(status), {
-    "Cache-Control": noStoreCacheControl,
+    "Cache-Control": cacheControl,
   });
 }
 
+/** A cached failed capture is served until it expires, so a failing site is not re-captured on every request. */
 async function handleCacheHit(c: Context, request: ScreenshotRequest) {
   const { url, domain, width, height, cacheMode, fallback } = request;
   const existing = dbService.getByUrl(url, width, height);
@@ -231,22 +239,23 @@ async function handleCacheHit(c: Context, request: ScreenshotRequest) {
   }
 
   recentTriggerByDomain.delete(domain);
+  const cacheControl = cacheControlFor(existing.status);
   const isFailedCapture = existing.status !== SUCCESS_STATUS;
   if (isFailedCapture && fallback === "none") {
-    return emptyStatusResponse(c, existing.status);
+    return emptyStatusResponse(c, existing.status, cacheControl);
   }
 
   if (cacheMode === "redirect") {
     const response = c.redirect(existing.image_path, 302);
-    response.headers.set("Cache-Control", screenshotCacheControl);
+    response.headers.set("Cache-Control", cacheControl);
     return response;
   }
 
   try {
     const fileBuffer = await readFile(`./public${existing.image_path}`);
-    return c.body(new Uint8Array(fileBuffer), 200, {
+    return c.body(new Uint8Array(fileBuffer), SUCCESS_STATUS, {
       "Content-Type": "image/png",
-      "Cache-Control": screenshotCacheControl,
+      "Cache-Control": cacheControl,
     });
   } catch {
     return null;
@@ -305,7 +314,7 @@ const handleScreenshotRequest = async (
     cacheControl = screenshotCacheControl,
   ) =>
     fallback === "none"
-      ? emptyStatusResponse(c, status)
+      ? emptyStatusResponse(c, status, cacheControl)
       : statusPlaceholderResponse(c, status, { width, height, cacheControl });
 
   if (!isValidScreenshotUrl(url)) {
@@ -330,11 +339,14 @@ const handleScreenshotRequest = async (
   }
 
   if (!(await checkSafety(domainUrl))) {
-    return respondWithStatus(HTTP_STATUS.forbidden);
+    return respondWithStatus(HTTP_STATUS.forbidden, failedCaptureCacheControl);
   }
 
   if (!(await checkRobotsTxt(domainUrl))) {
-    return respondWithStatus(HTTP_STATUS.robotsDisallowed);
+    return respondWithStatus(
+      HTTP_STATUS.robotsDisallowed,
+      failedCaptureCacheControl,
+    );
   }
 
   triggerHatchetEventDebounced(domain, domainUrl, width, height);

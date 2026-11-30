@@ -71,7 +71,7 @@ _The service will start at `http://localhost:3001`._
   - `public/screenshots/com/www.example.com/[timestamp]-[hash]-[width]x[height].png`
   - `public/screenshots/lt/www.lrt.lt/[timestamp]-[hash]-[width]x[height].png`
 - **Capture Status**: A failed capture is stored as a placeholder image with the status in its filename, e.g. `[timestamp]-[hash]-480x270-s404.png`. Files without the `-s` suffix are successful captures.
-- **TTL**: Images are valid for **1 month** only.
+- **TTL**: Images are valid for **1 month** only. Failed captures are kept for **24 hours** (`CONFIG.cache.failedMaxAgeMs`): until then they are served from cache without a new capture, and the first request after that retries the capture once.
 
 ### Maintenance Tasks
 

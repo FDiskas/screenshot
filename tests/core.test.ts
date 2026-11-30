@@ -4,6 +4,7 @@ import { CONFIG } from "../src/config";
 import {
   cacheService,
   isExpired,
+  maxAgeFor,
   parseScreenshotMeta,
   SUCCESS_STATUS,
 } from "../src/lib/cache";
@@ -120,13 +121,43 @@ describe("Metadata Parsing", () => {
 });
 
 describe("Expiration Logic", () => {
+  const FAILED_STATUS = 404;
+  const ONE_SECOND_MS = 1000;
+  const capturedAgo = (ms: number) => new Date(Date.now() - ms);
+
   it("should not be expired if within maxAgeMs", () => {
-    const now = new Date();
-    expect(isExpired(now)).toBe(false);
+    expect(isExpired({ createdAt: new Date(), status: SUCCESS_STATUS })).toBe(
+      false,
+    );
   });
 
   it("should be expired if older than maxAgeMs", () => {
-    const oldDate = new Date(Date.now() - CONFIG.cache.maxAgeMs - 1000);
-    expect(isExpired(oldDate)).toBe(true);
+    const createdAt = capturedAgo(CONFIG.cache.maxAgeMs + ONE_SECOND_MS);
+    expect(isExpired({ createdAt, status: SUCCESS_STATUS })).toBe(true);
+  });
+
+  it("should keep a successful capture that is older than the failed-capture age", () => {
+    const createdAt = capturedAgo(CONFIG.cache.failedMaxAgeMs + ONE_SECOND_MS);
+    expect(isExpired({ createdAt, status: SUCCESS_STATUS })).toBe(false);
+  });
+
+  it("should keep a failed capture within failedMaxAgeMs", () => {
+    const createdAt = capturedAgo(CONFIG.cache.failedMaxAgeMs - ONE_SECOND_MS);
+    expect(isExpired({ createdAt, status: FAILED_STATUS })).toBe(false);
+  });
+
+  it("should expire a failed capture after failedMaxAgeMs so it is retried", () => {
+    const createdAt = capturedAgo(CONFIG.cache.failedMaxAgeMs + ONE_SECOND_MS);
+    expect(isExpired({ createdAt, status: FAILED_STATUS })).toBe(true);
+  });
+});
+
+describe("maxAgeFor", () => {
+  it("should keep successful captures for maxAgeMs", () => {
+    expect(maxAgeFor(SUCCESS_STATUS)).toBe(CONFIG.cache.maxAgeMs);
+  });
+
+  it("should keep failed captures for failedMaxAgeMs", () => {
+    expect(maxAgeFor(504)).toBe(CONFIG.cache.failedMaxAgeMs);
   });
 });

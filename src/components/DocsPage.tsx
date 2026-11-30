@@ -11,6 +11,8 @@ import {
 import type { FC } from "react";
 import { CONFIG } from "../config";
 
+const MS_PER_HOUR = 60 * 60 * 1000;
+
 export const DocsPage: FC<{ origin: string }> = ({ origin }) => {
   const jsExample = `/**
  * Fetches a screenshot and handles async processing
@@ -396,6 +398,10 @@ async function captureWithPolling(url, imgElement) {
                           fallback=none
                         </code>{" "}
                         you get that status code with an empty body instead.
+                        Failed captures are cached for{" "}
+                        {CONFIG.cache.failedMaxAgeMs / MS_PER_HOUR} hours, so a
+                        failing site is not captured again on every request; the
+                        first request after that retries the capture.
                       </>
                     ),
                     extra: null,

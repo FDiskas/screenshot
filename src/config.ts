@@ -102,6 +102,8 @@ export const CONFIG = {
   cache: {
     rootDir: ["public", "screenshots"] as const,
     maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+    /** A failed capture is served from cache this long before the next request retries it. */
+    failedMaxAgeMs: 24 * 60 * 60 * 1000,
     imageExtension: ".png",
     filenameDatePattern:
       /^(\d{8}T\d{6}Z)-[a-f0-9]{8}(?:-(\d+)x(\d+))?(?:-s(\d{3}))?\.png$/i,
