@@ -47,7 +47,14 @@ _The service will start at `http://localhost:3001`._
 - **Instant Placeholder**: Returns a "Processing..." PNG immediately if the screenshot isn't cached.
 - **Auto Validation**: Rejects non-HTTPS URLs and check against `is.coders.lt` safety API.
 - **Redirect Support**: Fully follows browser redirects.
-- **Domain Capture**: Requests are normalized to domain-only screenshots (path/query are ignored).
+- **Domain Capture**: Requests are normalized to domain-only screenshots (path/query are ignored), except on hosts listed in `CONFIG.screenshot.pathScopedSites`, where part of the path identifies a separate site. Each rule has a `host` (exact, or `*.example.com` for subdomains) and a `path` regex whose match is kept:
+  - `*.github.io` keeps the project: `user.github.io/repo`
+  - `www.npmjs.com` keeps the package: `www.npmjs.com/package/name` (and `@scope/name`)
+- **No-Placeholder Mode**: Add `fallback=none` to get the real HTTP status (202, 400, 403, 404, 418, 495, 500, 504, …) with an empty body instead of a placeholder PNG whenever no successful screenshot is available. An `<img>` then fires `onerror`, so failed previews can be hidden:
+  ```html
+  <img src="/api/screenshot?url=https://example.com&fallback=none" onerror="this.remove()" />
+  ```
+  Works on `/api/raw` too. Without the parameter, placeholders are returned with HTTP 200 as before.
 - **Private DNS Filtering**: Browser capture runs with secure DNS-over-HTTPS (private profile) to reduce ads/malware content in rendered screenshots.
 - **Consent Cleanup**: Common cookie and consent overlays are hidden before capture for cleaner previews.
 
@@ -63,9 +70,10 @@ _The service will start at `http://localhost:3001`._
 
 - **File System Only**: No metadata database or JSON index is stored.
 - **Directory Layout**: Screenshots are stored by TLD and then full domain.
-  - `public/screenshots/com/www.example.com/[timestamp]-[hash].png`
-  - `public/screenshots/lt/www.lrt.lt/[timestamp]-[hash].png`
-- **TTL**: Images are valid for **1 month** only.
+  - `public/screenshots/com/www.example.com/[timestamp]-[hash]-[width]x[height].png`
+  - `public/screenshots/lt/www.lrt.lt/[timestamp]-[hash]-[width]x[height].png`
+- **Capture Status**: A failed capture is stored as a placeholder image with the status in its filename, e.g. `[timestamp]-[hash]-480x270-s404.png`. Files without the `-s` suffix are successful captures.
+- **TTL**: Images are valid for **1 month** only. Failed captures are kept for **24 hours** (`CONFIG.cache.failedMaxAgeMs`): until then they are served from cache without a new capture, and the first request after that retries the capture once.
 
 ### Maintenance Tasks
 

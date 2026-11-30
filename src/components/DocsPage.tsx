@@ -11,6 +11,8 @@ import {
 import type { FC } from "react";
 import { CONFIG } from "../config";
 
+const MS_PER_HOUR = 60 * 60 * 1000;
+
 export const DocsPage: FC<{ origin: string }> = ({ origin }) => {
   const jsExample = `/**
  * Fetches a screenshot and handles async processing
@@ -73,9 +75,9 @@ async function captureWithPolling(url, imgElement) {
               </span>
             </h1>
             <p className="text-xl text-muted-foreground leading-relaxed max-w-2xl">
-              Integrate pixel-perfect screenshots into your app with a single GET
-              request. Domain-level caching, async processing, and intelligent
-              polling built in.
+              Integrate pixel-perfect screenshots into your app with a single
+              GET request. Domain-level caching, async processing, and
+              intelligent polling built in.
             </p>
 
             {/* Quick jump links */}
@@ -103,10 +105,8 @@ async function captureWithPolling(url, imgElement) {
       {/* ─── MAIN CONTENT ─────────────────────────────────────────────── */}
       <section className="container pb-24 scroll-mt-24" id="api-reference">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-
           {/* Left column — API docs */}
           <div className="lg:col-span-2 space-y-16">
-
             {/* Endpoints */}
             <div>
               <h2 className="text-2xl font-bold mb-2 flex items-center gap-2">
@@ -124,7 +124,9 @@ async function captureWithPolling(url, imgElement) {
                     <div className="w-2.5 h-2.5 rounded-full bg-yellow-400/80" />
                     <div className="w-2.5 h-2.5 rounded-full bg-green-400/80" />
                   </div>
-                  <span className="text-xs font-mono text-muted-foreground">endpoints</span>
+                  <span className="text-xs font-mono text-muted-foreground">
+                    endpoints
+                  </span>
                 </div>
 
                 <div className="divide-y divide-border/40">
@@ -194,7 +196,16 @@ async function captureWithPolling(url, imgElement) {
                             <code className="bg-muted px-1.5 py-0.5 rounded text-primary text-xs font-mono">
                               https://
                             </code>
-                            )
+                            ). The domain is captured; the path is ignored
+                            except on{" "}
+                            {CONFIG.screenshot.pathScopedSites
+                              .map((site) => site.host)
+                              .join(", ")}
+                            , where e.g.{" "}
+                            <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">
+                              user.github.io/repo
+                            </code>{" "}
+                            is its own site.
                           </>
                         ),
                       },
@@ -210,8 +221,33 @@ async function captureWithPolling(url, imgElement) {
                         required: false,
                         desc: `Viewport height (default: ${CONFIG.screenshot.defaultHeight})`,
                       },
+                      {
+                        param: "fallback",
+                        type: "string",
+                        required: false,
+                        desc: (
+                          <>
+                            Set to{" "}
+                            <code className="bg-muted px-1.5 py-0.5 rounded text-primary text-xs font-mono">
+                              none
+                            </code>{" "}
+                            to receive the real HTTP status with an empty body
+                            instead of a placeholder PNG whenever no successful
+                            screenshot is available. An{" "}
+                            <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">
+                              &lt;img&gt;
+                            </code>{" "}
+                            then fires its{" "}
+                            <code className="font-mono">error</code> event, so
+                            failed previews can be hidden.
+                          </>
+                        ),
+                      },
                     ].map((row) => (
-                      <tr key={row.param} className="hover:bg-muted/20 transition-colors">
+                      <tr
+                        key={row.param}
+                        className="hover:bg-muted/20 transition-colors"
+                      >
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-2">
                             <code className="font-mono text-primary text-sm">
@@ -246,11 +282,12 @@ async function captureWithPolling(url, imgElement) {
                 Allowed Resolutions
               </h2>
               <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-                Only specific viewport resolutions are supported for security and
-                performance. If one dimension is provided, the other is inferred.
-                Defaults to{" "}
+                Only specific viewport resolutions are supported for security
+                and performance. If one dimension is provided, the other is
+                inferred. Defaults to{" "}
                 <strong>
-                  {CONFIG.screenshot.defaultWidth}×{CONFIG.screenshot.defaultHeight}
+                  {CONFIG.screenshot.defaultWidth}×
+                  {CONFIG.screenshot.defaultHeight}
                 </strong>{" "}
                 when no match is found.
               </p>
@@ -273,7 +310,8 @@ async function captureWithPolling(url, imgElement) {
                 Response Behavior
               </h2>
               <p className="text-muted-foreground text-sm mb-6">
-                The API uses standard HTTP status codes to communicate capture state.
+                The API uses standard HTTP status codes to communicate capture
+                state.
               </p>
               <div className="space-y-4">
                 {[
@@ -311,7 +349,8 @@ async function captureWithPolling(url, imgElement) {
                           /api/raw
                         </code>
                         , cached images redirect to a stable static PNG URL. Use
-                        this for embed contexts that need a persistent image URL.
+                        this for embed contexts that need a persistent image
+                        URL.
                       </>
                     ),
                     extra: null,
@@ -326,21 +365,55 @@ async function captureWithPolling(url, imgElement) {
                     title: "Accepted — generating in background",
                     body: (
                       <>
-                        The capture is queued. A placeholder image is returned
-                        immediately with a{" "}
+                        The capture is queued. A placeholder PNG is returned
+                        immediately with HTTP 200 and a{" "}
                         <code className="bg-muted px-1 py-0.5 rounded text-xs font-mono text-primary">
                           Refresh: 5
                         </code>{" "}
-                        header. Poll using HEAD requests until the header disappears.
+                        header. With{" "}
+                        <code className="bg-muted px-1 py-0.5 rounded text-xs font-mono">
+                          fallback=none
+                        </code>{" "}
+                        the response is HTTP 202 with an empty body and the same
+                        header. Poll using HEAD requests until the header
+                        disappears.
                       </>
                     ),
                     extra: (
                       <div className="mt-4 flex items-center gap-2 text-xs font-medium text-primary bg-primary/5 px-3 py-2.5 rounded-xl border border-primary/15">
                         <RefreshCcw className="h-3.5 w-3.5 animate-spin shrink-0" />
                         Poll with HEAD requests until{" "}
-                        <code className="font-mono">Refresh</code> header is absent
+                        <code className="font-mono">Refresh</code> header is
+                        absent
                       </div>
                     ),
+                  },
+                  {
+                    code: "4xx",
+                    label: "FAILED",
+                    color: "red",
+                    iconBg: "bg-red-500/10",
+                    iconText: "text-red-600 dark:text-red-400",
+                    border: "border-red-500/20 hover:border-red-500/40",
+                    title: "Capture not possible",
+                    body: (
+                      <>
+                        The URL is invalid (400), the site is unsafe (403) or
+                        blocked by robots.txt (418), or the page itself answered
+                        with an error such as 404, 500, an SSL failure (495) or
+                        a timeout (504). By default a placeholder PNG showing
+                        the reason is returned with HTTP 200. With{" "}
+                        <code className="bg-muted px-1 py-0.5 rounded text-xs font-mono">
+                          fallback=none
+                        </code>{" "}
+                        you get that status code with an empty body instead.
+                        Failed captures are cached for{" "}
+                        {CONFIG.cache.failedMaxAgeMs / MS_PER_HOUR} hours, so a
+                        failing site is not captured again on every request; the
+                        first request after that retries the capture.
+                      </>
+                    ),
+                    extra: null,
                   },
                 ].map((r) => (
                   <div
@@ -351,7 +424,9 @@ async function captureWithPolling(url, imgElement) {
                       className={`${r.iconBg} ${r.iconText} h-12 w-12 shrink-0 flex flex-col items-center justify-center rounded-xl font-bold font-mono`}
                     >
                       <span className="text-sm leading-none">{r.code}</span>
-                      <span className="text-[8px] opacity-60 mt-0.5">{r.label}</span>
+                      <span className="text-[8px] opacity-60 mt-0.5">
+                        {r.label}
+                      </span>
                     </div>
                     <div className="min-w-0">
                       <h4 className="font-semibold mb-1.5">{r.title}</h4>
@@ -388,19 +463,19 @@ async function captureWithPolling(url, imgElement) {
                   </h3>
                   <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
                     Check for the{" "}
-                    <code className="text-primary font-mono">Refresh</code> header
-                    on HEAD requests to know when the capture is ready.
+                    <code className="text-primary font-mono">Refresh</code>{" "}
+                    header on HEAD requests to know when the capture is ready.
                   </p>
 
                   {/* Processing state */}
                   <div className="mb-3">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="text-[10px] font-bold uppercase font-mono text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                        202 Processing
+                        Processing
                       </span>
                     </div>
                     <div className="bg-muted/50 p-3 rounded-xl border border-border/40 font-mono text-xs text-muted-foreground whitespace-pre leading-relaxed">
-                      {`HTTP/1.1 202 Accepted\nContent-Type: image/png\nRefresh: 5`}
+                      {`HTTP/1.1 200 OK\nContent-Type: image/png\nRefresh: 5`}
                     </div>
                   </div>
 
@@ -425,6 +500,12 @@ async function captureWithPolling(url, imgElement) {
                 </p>
                 <code className="text-xs text-primary font-mono break-all leading-relaxed block">
                   {`<img src="${origin}/api/screenshot?url=https://example.com" />`}
+                </code>
+                <p className="text-xs text-muted-foreground uppercase tracking-widest font-mono mt-5 mb-3">
+                  Hide failed previews
+                </p>
+                <code className="text-xs text-primary font-mono break-all leading-relaxed block">
+                  {`<img src="${origin}/api/screenshot?url=https://example.com&fallback=none" onerror="this.remove()" />`}
                 </code>
               </div>
 
@@ -471,7 +552,10 @@ async function captureWithPolling(url, imgElement) {
             <div className="flex min-w-max">
               {/* Line numbers */}
               <pre className="select-none px-4 py-6 text-right text-xs font-mono text-white/20 leading-6 border-r border-white/5 bg-white/1">
-                {jsExample.split("\n").map((_, i) => i + 1).join("\n")}
+                {jsExample
+                  .split("\n")
+                  .map((_, i) => i + 1)
+                  .join("\n")}
               </pre>
               {/* Code */}
               <pre className="px-6 py-6 text-sm font-mono leading-6 text-[#e6edf3] flex-1">

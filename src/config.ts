@@ -1,3 +1,10 @@
+export interface PathScopedSite {
+  /** Exact hostname, or `*.example.com` for any subdomain of example.com. */
+  host: string;
+  /** Matched against the start of the pathname; the matched part becomes part of the site. */
+  path: RegExp;
+}
+
 export const CONFIG = {
   server: {
     port: 3001,
@@ -81,6 +88,16 @@ export const CONFIG = {
       // "--disable-http2",
     ] as string[],
     allowedProtocol: "https://",
+    /**
+     * Captures are normally taken of the bare domain. On these hosts each path prefix is a
+     * separate site, so the part of the path matched by `path` is kept in the capture URL.
+     */
+    pathScopedSites: [
+      // GitHub Pages project sites: user.github.io/repo
+      { host: "*.github.io", path: /^\/[^/]+/ },
+      // npm packages: www.npmjs.com/package/name and /package/@scope/name
+      { host: "www.npmjs.com", path: /^\/package\/(?:@[^/]+\/)?[^/]+/ },
+    ] as PathScopedSite[],
     resize: {
       fit: "contain",
       background: "#ffffff",
@@ -102,8 +119,11 @@ export const CONFIG = {
   cache: {
     rootDir: ["public", "screenshots"] as const,
     maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+    /** A failed capture is served from cache this long before the next request retries it. */
+    failedMaxAgeMs: 24 * 60 * 60 * 1000,
     imageExtension: ".png",
-    filenameDatePattern: /^(\d{8}T\d{6}Z)-[a-f0-9]{8}(?:-(\d+)x(\d+))?\.png$/i,
+    filenameDatePattern:
+      /^(\d{8}T\d{6}Z)-[a-f0-9]{8}(?:-(\d+)x(\d+))?(?:-s(\d{3}))?\.png$/i,
     fallbackTld: "other",
   },
   safety: {

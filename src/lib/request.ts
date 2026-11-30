@@ -1,4 +1,5 @@
 import { CONFIG } from "../config";
+import { toSiteKey, toSiteUrl } from "./site";
 
 export interface ScreenshotParams {
   url: string;
@@ -9,6 +10,18 @@ export interface ScreenshotParams {
 export interface ResolvedDomain {
   domain: string;
   domainUrl: string;
+}
+
+/**
+ * How a response that is not a successful capture is delivered:
+ * `image` sends a placeholder PNG with HTTP 200, `none` sends the real status with an empty body.
+ */
+export type FallbackMode = "image" | "none";
+
+export function parseFallbackMode(
+  rawFallback: string | undefined,
+): FallbackMode {
+  return rawFallback?.trim().toLowerCase() === "none" ? "none" : "image";
 }
 
 export function parseScreenshotParams(
@@ -66,10 +79,8 @@ export function isValidScreenshotUrl(url: string): boolean {
 
 export function resolveScreenshotDomain(url: string): ResolvedDomain | null {
   try {
-    const parsed = new URL(url);
-    const domain = parsed.hostname.toLowerCase();
-    const domainUrl = `https://${domain}`;
-    return { domain, domainUrl };
+    const domain = toSiteKey(url);
+    return { domain, domainUrl: toSiteUrl(domain) };
   } catch {
     return null;
   }

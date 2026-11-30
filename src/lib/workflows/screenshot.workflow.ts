@@ -1,6 +1,6 @@
 import type { JsonValue } from "@hatchet-dev/typescript-sdk";
 import { CONFIG } from "../../config";
-import { cacheService } from "../cache";
+import { cacheService, SUCCESS_STATUS } from "../cache";
 import { hatchet } from "../hatchet";
 import { captureScreenshot } from "../screenshot";
 import { createStatusFallbackBuffer } from "../screenshot-status-fallback";
@@ -25,46 +25,33 @@ ScreenshotWorkflow.task({
   timeout: "5m",
   fn: async (input, _ctx) => {
     const { url, width, height } = input;
-    const domainUrl = cacheService.getDomainUrl(url);
+    const domainUrl = cacheService.getSiteUrl(url);
     console.log(
       `[Workflow] Processing screenshot for: ${domainUrl} (${width}x${height})`,
     );
 
     try {
-      const result = await captureScreenshot({ url: domainUrl, width, height });
+      const { buffer, status } = await captureScreenshot({
+        url: domainUrl,
+        width,
+        height,
+      });
+      const image =
+        buffer ?? (await createStatusFallbackBuffer(width, height, status));
+      const imagePath = cacheService.save(
+        domainUrl,
+        { width, height, status },
+        image,
+      );
 
-      if (result.buffer) {
-        const imagePath = cacheService.save(
-          domainUrl,
-          width,
-          height,
-          result.buffer,
-        );
-        if (result.status === 200) {
-          console.log(`Successfully captured screenshot for ${domainUrl}`);
-        } else {
-          console.log(
-            `Captured fallback screenshot for ${domainUrl} with status ${result.status}`,
-          );
-        }
-        return { status: result.status, imagePath };
+      if (status === SUCCESS_STATUS) {
+        console.log(`Successfully captured screenshot for ${domainUrl}`);
       } else {
-        const fallbackBuffer = await createStatusFallbackBuffer(
-          width,
-          height,
-          result.status,
-        );
-        const imagePath = cacheService.save(
-          domainUrl,
-          width,
-          height,
-          fallbackBuffer,
-        );
         console.log(
-          `Screenshot failed for ${domainUrl} with status ${result.status}, saved fallback placeholder`,
+          `Captured ${domainUrl} with status ${status}, saved fallback placeholder`,
         );
-        return { status: result.status, imagePath };
       }
+      return { status, imagePath };
     } catch (error) {
       console.error(`Workflow error for ${domainUrl}:`, error);
       throw error; // Let Hatchet handle retries if configured
