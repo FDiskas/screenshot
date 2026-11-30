@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CONFIG } from "../config";
-import { cacheService } from "../lib/cache";
+import { cacheService, type DomainShot } from "../lib/cache";
 import type { ScreenshotRecord } from "../types/screenshot";
 
 const toSqlDate = (date: Date): string => {
@@ -13,11 +13,7 @@ const addOneMonth = (date: Date): Date => {
   return copy;
 };
 
-const toRecord = (shot: {
-  domain: string;
-  imagePath: string;
-  createdAt: string;
-}): ScreenshotRecord => {
+const toRecord = (shot: DomainShot): ScreenshotRecord => {
   const created = new Date(shot.createdAt);
   const idHex = createHash("sha1")
     .update(`${shot.domain}-${shot.createdAt}`)
@@ -28,7 +24,7 @@ const toRecord = (shot: {
     id: parseInt(idHex, 16),
     url: `https://${shot.domain}`,
     domain: shot.domain,
-    status: 200,
+    status: shot.status,
     image_path: shot.imagePath,
     created_at: toSqlDate(created),
     expires_at: toSqlDate(addOneMonth(created)),

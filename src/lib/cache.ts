@@ -12,12 +12,24 @@ import { CONFIG } from "../config";
 
 const CACHE_DIR = join(process.cwd(), ...CONFIG.cache.rootDir);
 
-export interface DomainShot {
+/** HTTP status of a successful capture. Files without a status suffix are successful captures. */
+export const SUCCESS_STATUS = 200;
+
+export interface ShotSpec {
+  width: number;
+  height: number;
+  /** HTTP status of the capture; any value other than SUCCESS_STATUS means the stored image is a fallback placeholder. */
+  status: number;
+}
+
+export interface ScreenshotMeta extends ShotSpec {
+  createdAt: Date;
+}
+
+export interface DomainShot extends ShotSpec {
   domain: string;
   imagePath: string;
   createdAt: string;
-  width: number;
-  height: number;
 }
 
 const toWebPath = (filePath: string): string => {
@@ -46,7 +58,7 @@ const listFiles = (dirPath: string): string[] => {
 
 export const parseScreenshotMeta = (
   filename: string,
-): { createdAt: Date; width: number; height: number } | undefined => {
+): ScreenshotMeta | undefined => {
   const match = filename.match(CONFIG.cache.filenameDatePattern);
   if (!match) {
     return undefined;
@@ -65,8 +77,13 @@ export const parseScreenshotMeta = (
   const height = match[3]
     ? parseInt(match[3], 10)
     : CONFIG.screenshot.defaultHeight;
+  const status = match[4] ? parseInt(match[4], 10) : SUCCESS_STATUS;
 
-  return { createdAt: date, width, height };
+  return { createdAt: date, width, height, status };
+};
+
+const statusSuffix = (status: number): string => {
+  return status === SUCCESS_STATUS ? "" : `-s${status}`;
 };
 
 export const isExpired = (createdAt: Date): boolean => {
@@ -115,12 +132,8 @@ export const cacheService = {
     return join(tld, domain);
   },
 
-  getPath: (
-    domain: string,
-    createdAt: Date,
-    width: number,
-    height: number,
-  ): string => {
+  getPath: (domain: string, createdAt: Date, spec: ShotSpec): string => {
+    const { width, height, status } = spec;
     const token = encodeTimestamp(createdAt);
     const unique = createHash("sha1")
       .update(`${domain}-${width}x${height}`)
@@ -128,23 +141,13 @@ export const cacheService = {
       .slice(0, 8);
     return join(
       cacheService.getDomainRelativeDir(domain),
-      `${token}-${unique}-${width}x${height}${CONFIG.cache.imageExtension}`,
+      `${token}-${unique}-${width}x${height}${statusSuffix(status)}${CONFIG.cache.imageExtension}`,
     );
   },
 
-  save: (
-    url: string,
-    width: number,
-    height: number,
-    buffer: Buffer,
-  ): string => {
+  save: (url: string, spec: ShotSpec, buffer: Buffer): string => {
     const domain = cacheService.getDomain(url);
-    const relativePath = cacheService.getPath(
-      domain,
-      new Date(),
-      width,
-      height,
-    );
+    const relativePath = cacheService.getPath(domain, new Date(), spec);
     const fullPath = join(CACHE_DIR, relativePath);
 
     mkdirSync(dirname(fullPath), { recursive: true });
@@ -165,10 +168,7 @@ export const cacheService = {
     const files = listFiles(domainDir).filter((name) =>
       name.endsWith(CONFIG.cache.imageExtension),
     );
-    const valid: {
-      filename: string;
-      meta: { createdAt: Date; width: number; height: number };
-    }[] = [];
+    const valid: { filename: string; meta: ScreenshotMeta }[] = [];
 
     for (const filename of files) {
       const meta = parseScreenshotMeta(filename);
@@ -204,6 +204,7 @@ export const cacheService = {
       createdAt: latest.meta.createdAt.toISOString(),
       width: latest.meta.width,
       height: latest.meta.height,
+      status: latest.meta.status,
       imagePath: `/screenshots/${toWebPath(join(cacheService.getDomainRelativeDir(domain), latest.filename))}`,
     };
   },

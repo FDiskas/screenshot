@@ -3,6 +3,7 @@ import { reactRenderer } from "@hono/react-renderer";
 import { type Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import type { BlankEnv, BlankInput } from "hono/types";
+import type { StatusCode } from "hono/utils/http-status";
 import { DocsPage } from "./components/DocsPage";
 import { GalleryPage } from "./components/GalleryPage";
 import { LandingPage } from "./components/LandingPage";
@@ -10,12 +11,16 @@ import { Layout } from "./components/layout";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { CONFIG } from "./config";
 import { dbService } from "./db";
+import { SUCCESS_STATUS } from "./lib/cache";
 import { hatchet } from "./lib/hatchet";
 import { getStatusPlaceholder } from "./lib/placeholder";
 import {
+  type FallbackMode,
   isValidScreenshotUrl,
+  parseFallbackMode,
   parseScreenshotParams,
   resolveScreenshotDomain,
+  type ScreenshotParams,
 } from "./lib/request";
 import { checkRobotsTxt } from "./lib/robots";
 import { checkSafety } from "./lib/safety";
@@ -78,6 +83,16 @@ const screenshotMaxAgeSeconds = Math.max(
   Math.floor(CONFIG.cache.maxAgeMs / 1000),
 );
 const screenshotCacheControl = `public, max-age=${screenshotMaxAgeSeconds}, immutable`;
+const noStoreCacheControl = "no-store, no-cache, must-revalidate";
+const HTTP_STATUS = {
+  accepted: 202,
+  badRequest: 400,
+  forbidden: 403,
+  robotsDisallowed: 418,
+  badGateway: 502,
+} as const;
+const MIN_RESPONSE_STATUS = 200;
+const MAX_RESPONSE_STATUS = 599;
 const triggerMapMaxAgeMs = CONFIG.server.processingRetryMs * 4;
 
 // Periodic memory cleanup — evict stale trigger timestamps so the map does not grow forever.
@@ -163,34 +178,64 @@ app.get("/privacy", (c) => {
   });
 });
 
-async function returnStatusPlaceholder(
+type CacheMode = "image" | "redirect";
+
+interface ScreenshotRequest extends ScreenshotParams {
+  domain: string;
+  cacheMode: CacheMode;
+  fallback: FallbackMode;
+}
+
+interface PlaceholderOptions {
+  width: number;
+  height: number;
+  cacheControl: string;
+}
+
+async function statusPlaceholderResponse(
   c: Context,
   status: number,
-  width: number,
-  height: number,
-  cacheControl: string,
+  options: PlaceholderOptions,
 ) {
-  const buffer = await getStatusPlaceholder(status, width, height);
-  return c.body(new Uint8Array(buffer), 200, {
+  const buffer = await getStatusPlaceholder(
+    status,
+    options.width,
+    options.height,
+  );
+  return c.body(new Uint8Array(buffer), SUCCESS_STATUS, {
     "Content-Type": "image/png",
-    "Cache-Control": cacheControl,
+    "Cache-Control": options.cacheControl,
   });
 }
 
-async function handleCacheHit(
-  c: Context,
-  url: string,
-  domain: string,
-  width: number,
-  height: number,
-  cacheMode: "image" | "redirect",
-) {
+/** Statuses outside the range a Response accepts are reported as a bad gateway. */
+function toResponseStatus(status: number): StatusCode {
+  const isValid =
+    Number.isInteger(status) &&
+    status >= MIN_RESPONSE_STATUS &&
+    status <= MAX_RESPONSE_STATUS;
+  return (isValid ? status : HTTP_STATUS.badGateway) as StatusCode;
+}
+
+function emptyStatusResponse(c: Context, status: number) {
+  return c.body(null, toResponseStatus(status), {
+    "Cache-Control": noStoreCacheControl,
+  });
+}
+
+async function handleCacheHit(c: Context, request: ScreenshotRequest) {
+  const { url, domain, width, height, cacheMode, fallback } = request;
   const existing = dbService.getByUrl(url, width, height);
-  if (!existing || existing.status !== 200 || !existing.image_path) {
+  if (!existing?.image_path) {
     return null;
   }
 
   recentTriggerByDomain.delete(domain);
+  const isFailedCapture = existing.status !== SUCCESS_STATUS;
+  if (isFailedCapture && fallback === "none") {
+    return emptyStatusResponse(c, existing.status);
+  }
+
   if (cacheMode === "redirect") {
     const response = c.redirect(existing.image_path, 302);
     response.headers.set("Cache-Control", screenshotCacheControl);
@@ -241,7 +286,7 @@ function triggerHatchetEventDebounced(
 
 const handleScreenshotRequest = async (
   c: Context<BlankEnv, "/api/screenshot" | "/api/raw", BlankInput>,
-  cacheMode: "image" | "redirect",
+  cacheMode: CacheMode,
 ) => {
   const params = parseScreenshotParams(
     c.req.query("url"),
@@ -250,74 +295,53 @@ const handleScreenshotRequest = async (
   );
 
   if (!params) {
-    return c.text("URL is required", 400);
+    return c.text("URL is required", HTTP_STATUS.badRequest);
   }
 
   const { url, width, height } = params;
+  const fallback = parseFallbackMode(c.req.query("fallback"));
+  const respondWithStatus = (
+    status: number,
+    cacheControl = screenshotCacheControl,
+  ) =>
+    fallback === "none"
+      ? emptyStatusResponse(c, status)
+      : statusPlaceholderResponse(c, status, { width, height, cacheControl });
 
   if (!isValidScreenshotUrl(url)) {
-    return returnStatusPlaceholder(
-      c,
-      400,
-      width,
-      height,
-      screenshotCacheControl,
-    );
+    return respondWithStatus(HTTP_STATUS.badRequest);
   }
 
   const resolved = resolveScreenshotDomain(url);
   if (!resolved) {
-    return returnStatusPlaceholder(
-      c,
-      400,
-      width,
-      height,
-      screenshotCacheControl,
-    );
+    return respondWithStatus(HTTP_STATUS.badRequest);
   }
 
   const { domain, domainUrl } = resolved;
 
-  const cachedResponse = await handleCacheHit(
-    c,
-    url,
+  const cachedResponse = await handleCacheHit(c, {
+    ...params,
     domain,
-    width,
-    height,
     cacheMode,
-  );
+    fallback,
+  });
   if (cachedResponse) {
     return cachedResponse;
   }
 
   if (!(await checkSafety(domainUrl))) {
-    return returnStatusPlaceholder(
-      c,
-      403,
-      width,
-      height,
-      screenshotCacheControl,
-    );
+    return respondWithStatus(HTTP_STATUS.forbidden);
   }
 
   if (!(await checkRobotsTxt(domainUrl))) {
-    return returnStatusPlaceholder(
-      c,
-      418,
-      width,
-      height,
-      screenshotCacheControl,
-    );
+    return respondWithStatus(HTTP_STATUS.robotsDisallowed);
   }
 
   triggerHatchetEventDebounced(domain, domainUrl, width, height);
 
-  const response = await returnStatusPlaceholder(
-    c,
-    202,
-    width,
-    height,
-    "no-store, no-cache, must-revalidate",
+  const response = await respondWithStatus(
+    HTTP_STATUS.accepted,
+    noStoreCacheControl,
   );
   response.headers.set(
     "Refresh",

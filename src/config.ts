@@ -103,7 +103,8 @@ export const CONFIG = {
     rootDir: ["public", "screenshots"] as const,
     maxAgeMs: 30 * 24 * 60 * 60 * 1000,
     imageExtension: ".png",
-    filenameDatePattern: /^(\d{8}T\d{6}Z)-[a-f0-9]{8}(?:-(\d+)x(\d+))?\.png$/i,
+    filenameDatePattern:
+      /^(\d{8}T\d{6}Z)-[a-f0-9]{8}(?:-(\d+)x(\d+))?(?:-s(\d{3}))?\.png$/i,
     fallbackTld: "other",
   },
   safety: {

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { basename } from "node:path";
 import { CONFIG } from "../src/config";
-import { cacheService, isExpired, parseScreenshotMeta } from "../src/lib/cache";
+import {
+  cacheService,
+  isExpired,
+  parseScreenshotMeta,
+  SUCCESS_STATUS,
+} from "../src/lib/cache";
 import { checkSafety } from "../src/lib/safety";
 
 // Mock fetch globally using spyOn
@@ -40,12 +46,14 @@ describe("Cache Service", () => {
     );
   });
 
+  const capturedAt = new Date("2026-04-07T00:00:00Z");
+  const successfulShot = { width: 1920, height: 1080, status: SUCCESS_STATUS };
+
   it("should generate correct relative path", () => {
     const path = cacheService.getPath(
       "example.com",
-      new Date("2026-04-07T00:00:00Z"),
-      1920,
-      1080,
+      capturedAt,
+      successfulShot,
     );
     expect(path).toContain("example.com");
     expect(path).toMatch(/-1920x1080\.png$/);
@@ -53,9 +61,27 @@ describe("Cache Service", () => {
 
   it("should be deterministic", () => {
     const date = new Date();
-    const path1 = cacheService.getPath("google.com", date, 1280, 720);
-    const path2 = cacheService.getPath("google.com", date, 1280, 720);
+    const spec = { width: 1280, height: 720, status: SUCCESS_STATUS };
+    const path1 = cacheService.getPath("google.com", date, spec);
+    const path2 = cacheService.getPath("google.com", date, spec);
     expect(path1).toBe(path2);
+  });
+
+  it("should append the status to the filename of a failed capture", () => {
+    const path = cacheService.getPath("example.com", capturedAt, {
+      ...successfulShot,
+      status: 404,
+    });
+    expect(path).toMatch(/-1920x1080-s404\.png$/);
+  });
+
+  it("should store a failed capture under a filename that parses back to its status", () => {
+    const path = cacheService.getPath("example.com", capturedAt, {
+      ...successfulShot,
+      status: 495,
+    });
+    const filename = basename(path);
+    expect(parseScreenshotMeta(filename)?.status).toBe(495);
   });
 });
 
@@ -67,6 +93,24 @@ describe("Metadata Parsing", () => {
     expect(meta?.createdAt.toISOString()).toBe("2026-04-07T00:00:00.000Z");
     expect(meta?.width).toBe(1920);
     expect(meta?.height).toBe(1080);
+  });
+
+  it("should treat a filename without status as a successful capture", () => {
+    const meta = parseScreenshotMeta("20260407T000000Z-abcdef12-1920x1080.png");
+    expect(meta?.status).toBe(SUCCESS_STATUS);
+  });
+
+  it("should parse the status of a failed capture", () => {
+    const meta = parseScreenshotMeta(
+      "20260407T000000Z-abcdef12-480x270-s404.png",
+    );
+    expect(meta?.status).toBe(404);
+  });
+
+  it("should reject a status suffix that is not three digits", () => {
+    expect(
+      parseScreenshotMeta("20260407T000000Z-abcdef12-480x270-s40.png"),
+    ).toBeUndefined();
   });
 
   it("should return undefined for invalid filename format", () => {

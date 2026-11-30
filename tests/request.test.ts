@@ -2,9 +2,32 @@ import { describe, expect, it } from "bun:test";
 import { CONFIG } from "../src/config";
 import {
   isValidScreenshotUrl,
+  parseFallbackMode,
   parseScreenshotParams,
   resolveScreenshotDomain,
 } from "../src/lib/request";
+
+describe("parseFallbackMode", () => {
+  it("defaults to image when the parameter is missing", () => {
+    expect(parseFallbackMode(undefined)).toBe("image");
+  });
+
+  it("returns none for fallback=none", () => {
+    expect(parseFallbackMode("none")).toBe("none");
+  });
+
+  it("ignores case and surrounding whitespace", () => {
+    expect(parseFallbackMode(" NONE ")).toBe("none");
+  });
+
+  it("defaults to image for an unknown value", () => {
+    expect(parseFallbackMode("blank")).toBe("image");
+  });
+
+  it("defaults to image for an empty value", () => {
+    expect(parseFallbackMode("")).toBe("image");
+  });
+});
 
 describe("parseScreenshotParams", () => {
   it("returns null when url is undefined", () => {

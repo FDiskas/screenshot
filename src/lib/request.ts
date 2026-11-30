@@ -11,6 +11,18 @@ export interface ResolvedDomain {
   domainUrl: string;
 }
 
+/**
+ * How a response that is not a successful capture is delivered:
+ * `image` sends a placeholder PNG with HTTP 200, `none` sends the real status with an empty body.
+ */
+export type FallbackMode = "image" | "none";
+
+export function parseFallbackMode(
+  rawFallback: string | undefined,
+): FallbackMode {
+  return rawFallback?.trim().toLowerCase() === "none" ? "none" : "image";
+}
+
 export function parseScreenshotParams(
   rawUrl: string | undefined,
   rawWidth: string | undefined,
