@@ -47,7 +47,9 @@ _The service will start at `http://localhost:3001`._
 - **Instant Placeholder**: Returns a "Processing..." PNG immediately if the screenshot isn't cached.
 - **Auto Validation**: Rejects non-HTTPS URLs and check against `is.coders.lt` safety API.
 - **Redirect Support**: Fully follows browser redirects.
-- **Domain Capture**: Requests are normalized to domain-only screenshots (path/query are ignored).
+- **Domain Capture**: Requests are normalized to domain-only screenshots (path/query are ignored), except on hosts listed in `CONFIG.screenshot.pathScopedSites`, where part of the path identifies a separate site. Each rule has a `host` (exact, or `*.example.com` for subdomains) and a `path` regex whose match is kept:
+  - `*.github.io` keeps the project: `user.github.io/repo`
+  - `www.npmjs.com` keeps the package: `www.npmjs.com/package/name` (and `@scope/name`)
 - **No-Placeholder Mode**: Add `fallback=none` to get the real HTTP status (202, 400, 403, 404, 418, 495, 500, 504, …) with an empty body instead of a placeholder PNG whenever no successful screenshot is available. An `<img>` then fires `onerror`, so failed previews can be hidden:
   ```html
   <img src="/api/screenshot?url=https://example.com&fallback=none" onerror="this.remove()" />

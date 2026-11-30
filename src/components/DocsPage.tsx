@@ -196,7 +196,16 @@ async function captureWithPolling(url, imgElement) {
                             <code className="bg-muted px-1.5 py-0.5 rounded text-primary text-xs font-mono">
                               https://
                             </code>
-                            )
+                            ). The domain is captured; the path is ignored
+                            except on{" "}
+                            {CONFIG.screenshot.pathScopedSites
+                              .map((site) => site.host)
+                              .join(", ")}
+                            , where e.g.{" "}
+                            <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">
+                              user.github.io/repo
+                            </code>{" "}
+                            is its own site.
                           </>
                         ),
                       },

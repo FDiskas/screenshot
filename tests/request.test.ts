@@ -149,6 +149,13 @@ describe("resolveScreenshotDomain", () => {
     expect(result?.domainUrl).toBe("https://test.io");
   });
 
+  it("keeps the project path of a GitHub Pages project site", () => {
+    const result = resolveScreenshotDomain(
+      "https://fdiskas.github.io/kid-safe/",
+    );
+    expect(result?.domainUrl).toBe("https://fdiskas.github.io/kid-safe");
+  });
+
   it("lowercases the hostname", () => {
     const result = resolveScreenshotDomain("https://ExAmPlE.CoM");
     expect(result?.domain).toBe("example.com");

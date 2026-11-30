@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { CONFIG } from "../config";
 import { cacheService, type DomainShot } from "../lib/cache";
+import { toSiteLabel, toSiteUrl } from "../lib/site";
 import type { ScreenshotRecord } from "../types/screenshot";
 
 const toSqlDate = (date: Date): string => {
@@ -22,8 +23,8 @@ const toRecord = (shot: DomainShot): ScreenshotRecord => {
 
   return {
     id: parseInt(idHex, 16),
-    url: `https://${shot.domain}`,
-    domain: shot.domain,
+    url: toSiteUrl(shot.domain),
+    domain: toSiteLabel(shot.domain),
     status: shot.status,
     image_path: shot.imagePath,
     created_at: toSqlDate(created),
@@ -41,7 +42,7 @@ export const dbService = {
     width?: number,
     height?: number,
   ): ScreenshotRecord | undefined => {
-    const domain = cacheService.getDomain(url);
+    const domain = cacheService.getSiteKey(url);
     const latest = cacheService.getLatestForDomain(domain, width, height);
     return latest ? toRecord(latest) : undefined;
   },

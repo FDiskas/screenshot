@@ -1,4 +1,5 @@
 import { CONFIG } from "../config";
+import { toSiteKey, toSiteUrl } from "./site";
 
 export interface ScreenshotParams {
   url: string;
@@ -78,10 +79,8 @@ export function isValidScreenshotUrl(url: string): boolean {
 
 export function resolveScreenshotDomain(url: string): ResolvedDomain | null {
   try {
-    const parsed = new URL(url);
-    const domain = parsed.hostname.toLowerCase();
-    const domainUrl = `https://${domain}`;
-    return { domain, domainUrl };
+    const domain = toSiteKey(url);
+    return { domain, domainUrl: toSiteUrl(domain) };
   } catch {
     return null;
   }

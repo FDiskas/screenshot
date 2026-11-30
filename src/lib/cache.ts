@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG } from "../config";
+import { siteKeyHost, toSiteKey, toSiteUrl } from "./site";
 
 const CACHE_DIR = join(process.cwd(), ...CONFIG.cache.rootDir);
 
@@ -121,17 +122,16 @@ const encodeTimestamp = (date: Date): string => {
 };
 
 export const cacheService = {
-  getDomain: (url: string): string => {
-    const parsed = new URL(url);
-    return parsed.hostname.toLowerCase();
+  getSiteKey: (url: string): string => {
+    return toSiteKey(url);
   },
 
-  getDomainUrl: (url: string): string => {
-    return `https://${cacheService.getDomain(url)}`;
+  getSiteUrl: (url: string): string => {
+    return toSiteUrl(toSiteKey(url));
   },
 
   getTld: (domain: string): string => {
-    const parts = domain.split(".").filter(Boolean);
+    const parts = siteKeyHost(domain).split(".").filter(Boolean);
     return parts[parts.length - 1] || CONFIG.cache.fallbackTld;
   },
 
@@ -154,7 +154,7 @@ export const cacheService = {
   },
 
   save: (url: string, spec: ShotSpec, buffer: Buffer): string => {
-    const domain = cacheService.getDomain(url);
+    const domain = cacheService.getSiteKey(url);
     const relativePath = cacheService.getPath(domain, new Date(), spec);
     const fullPath = join(CACHE_DIR, relativePath);
 

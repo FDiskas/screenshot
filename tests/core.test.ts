@@ -39,16 +39,27 @@ describe("Safety Check", () => {
 
 describe("Cache Service", () => {
   it("should extract domain correctly", () => {
-    expect(cacheService.getDomain("https://google.com/search?q=test")).toBe(
+    expect(cacheService.getSiteKey("https://google.com/search?q=test")).toBe(
       "google.com",
     );
-    expect(cacheService.getDomain("https://sub.domain.co.uk/page")).toBe(
+    expect(cacheService.getSiteKey("https://sub.domain.co.uk/page")).toBe(
       "sub.domain.co.uk",
     );
   });
 
   const capturedAt = new Date("2026-04-07T00:00:00Z");
   const successfulShot = { width: 1920, height: 1080, status: SUCCESS_STATUS };
+
+  it("should store a project site under its host's TLD", () => {
+    const path = cacheService.getPath(
+      "fdiskas.github.io~kid-safe",
+      capturedAt,
+      successfulShot,
+    );
+    expect(path.replace(/\\/g, "/")).toStartWith(
+      "io/fdiskas.github.io~kid-safe/",
+    );
+  });
 
   it("should generate correct relative path", () => {
     const path = cacheService.getPath(

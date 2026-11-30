@@ -25,7 +25,7 @@ ScreenshotWorkflow.task({
   timeout: "5m",
   fn: async (input, _ctx) => {
     const { url, width, height } = input;
-    const domainUrl = cacheService.getDomainUrl(url);
+    const domainUrl = cacheService.getSiteUrl(url);
     console.log(
       `[Workflow] Processing screenshot for: ${domainUrl} (${width}x${height})`,
     );

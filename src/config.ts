@@ -1,3 +1,10 @@
+export interface PathScopedSite {
+  /** Exact hostname, or `*.example.com` for any subdomain of example.com. */
+  host: string;
+  /** Matched against the start of the pathname; the matched part becomes part of the site. */
+  path: RegExp;
+}
+
 export const CONFIG = {
   server: {
     port: 3001,
@@ -81,6 +88,16 @@ export const CONFIG = {
       // "--disable-http2",
     ] as string[],
     allowedProtocol: "https://",
+    /**
+     * Captures are normally taken of the bare domain. On these hosts each path prefix is a
+     * separate site, so the part of the path matched by `path` is kept in the capture URL.
+     */
+    pathScopedSites: [
+      // GitHub Pages project sites: user.github.io/repo
+      { host: "*.github.io", path: /^\/[^/]+/ },
+      // npm packages: www.npmjs.com/package/name and /package/@scope/name
+      { host: "www.npmjs.com", path: /^\/package\/(?:@[^/]+\/)?[^/]+/ },
+    ] as PathScopedSite[],
     resize: {
       fit: "contain",
       background: "#ffffff",
